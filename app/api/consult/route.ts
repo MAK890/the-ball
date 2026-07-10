@@ -1,32 +1,40 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 
-import { generateVerdict } from "@/lib/ball/pipeline";
+import { generateBallResponse } from "@/lib/ball/pipeline";
+
+export const runtime = "nodejs";
+
+const RequestSchema = z.object({
+  message: z.string().trim().min(1).max(4_000),
+  previousResponseId: z.string().min(1).optional(),
+});
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const json: unknown = await request.json();
+    const parsed = RequestSchema.safeParse(json);
 
-    // Keep supporting "artifact" temporarily so older tests still work.
-    const message = body.message ?? body.artifact;
-
-    if (typeof message !== "string" || !message.trim()) {
+    if (!parsed.success) {
       return NextResponse.json(
         {
           success: false,
-          error: "A message is required.",
+          error: "A valid message is required.",
         },
         { status: 400 }
       );
     }
 
-    const result = await generateVerdict(
-      message.trim(),
-      body.previousResponseId
+    const result = await generateBallResponse(
+      parsed.data.message,
+      parsed.data.previousResponseId
     );
 
+    // Explicit fields prevent accidental string spreading.
     return NextResponse.json({
       success: true,
-      ...result,
+      responseId: result.responseId,
+      output: result.output,
     });
   } catch (error) {
     console.error("Consultation failed:", error);
@@ -40,4 +48,3 @@ export async function POST(request: Request) {
     );
   }
 }
-
